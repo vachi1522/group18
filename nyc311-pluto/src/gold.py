@@ -20,7 +20,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
 from gold1 import run_demand_gold        
-from gold2 import run_property_gold      
+from gold2 import run_property_gold
 
 
 DEFAULT_OUTPUT_DIR = "/home/ubuntu/spark-project-data/dev"

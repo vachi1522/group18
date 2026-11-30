@@ -12,7 +12,7 @@ import requests
 from datetime import datetime, timezone, timedelta
 
 BRONZE_DIR = os.path.join("/home/ubuntu/spark-project-data", "bronze")
-NYC311_CSV = os.path.join(BRONZE_DIR, "nyc311", "nyc311_2020_present.csv")
+#NYC311_CSV = os.path.join(BRONZE_DIR, "nyc311", "nyc311_2020_present.csv")
 PLUTO_CSV = os.path.join(BRONZE_DIR, "pluto", "pluto.csv")
 
 # API settings
@@ -227,6 +227,77 @@ def ingest_incremental_nyc311():
             json.dump({"watermark_utc": started_at.strftime("%Y-%m-%dT%H:%M:%SZ")}, f, indent=2)
 
 
+def pending_nyc311_batches():
+    """
+    Return all successfully downloaded NYC 311 batches
+    that have not yet been processed by Silver.
+    """
+    pattern = os.path.join(
+        BRONZE_DIR,
+        "nyc311",
+        "batches",
+        "batch=*",
+        "_manifest.json"
+    )
+
+    manifests = sorted(glob.glob(pattern))
+    pending = []
+
+    for manifest_path in manifests:
+        batch_dir = os.path.dirname(manifest_path)
+
+        csv_path = os.path.join(batch_dir, "nyc311.csv")
+        processed_marker = os.path.join(
+            batch_dir,
+            "_silver_processed.json"
+        )
+
+        # Ignore incomplete batches
+        if not os.path.isfile(csv_path):
+            continue
+
+        # Ignore batches already processed by Silver
+        if os.path.isfile(processed_marker):
+            continue
+
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+
+        if manifest.get("ingestion_type") != "incremental":
+            continue
+
+        pending.append({
+            "batch_dir": batch_dir,
+            "csv_path": csv_path,
+            "ingestion_id": manifest["ingestion_id"],
+            "manifest": manifest
+        })
+
+    return pending
+
+
+def mark_nyc311_batch_as_processed(batch):
+    """
+    Mark a batch as processed only after Silver successfully
+    commits the corresponding updates.
+    """
+    marker_path = os.path.join(
+        batch["batch_dir"],
+        "_silver_processed.json"
+    )
+
+    temp_path = marker_path + ".part"
+
+    with open(temp_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "ingestion_id": batch["ingestion_id"],
+            "processed_at_utc": datetime.now(timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+        }, f, indent=2)
+
+    os.replace(temp_path, marker_path)
+
 
 def read_csv(spark, path):
     """Read raw CSV fields as strings, as in the DAT535 notebooks."""
@@ -253,9 +324,7 @@ def latest_snapshot(name):
 
 # read newest snapshot, fall back to old file =====
 def load_nyc311(spark, path=None):
-    return read_csv(spark, path or latest_snapshot("nyc311") or NYC311_CSV)
-    # TODO : if the pipeline is started in incremental processing mode, then we need to get the latest batch instead of the latest snapshot.
-    # then the silver layer will need to process that new batch, and merge it with the existing silver enriched dataset (by removing the duplicate old records).
+    return read_csv(spark, path or latest_snapshot("nyc311"))
 
 def load_pluto(spark, path=None):
     return read_csv(spark, path or latest_snapshot("pluto") or PLUTO_CSV)
@@ -278,6 +347,8 @@ def main(args=None):
             ingest_full(name)
     elif args.incremental:
         ingest_incremental_nyc311()
+    
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

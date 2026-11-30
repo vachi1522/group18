@@ -12,6 +12,7 @@ Execution order:
 import os
 import sys
 import time
+import argparse
 
 
 # --------------------------------------------------
@@ -71,8 +72,24 @@ def run_stage(stage_name, module, argv=None):
 # Main pipeline
 # --------------------------------------------------
 
-def main():
+def main(argv=None):
+    
+    parser = argparse.ArgumentParser(description="NYC 311 + PLUTO Pipeline")
+    group = parser.add_mutually_exclusive_group()
+    
+    group.add_argument(
+        "--full",
+        action="store_true",
+        help="Run full Bronze ingestion, Silver and Gold"
+    )
 
+    group.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Run incremental Bronze ingestion, Silver and Gold"
+    )
+    args = parser.parse_args(argv)
+    
     # Choose if we are using the dev or prod output directory. (Dev by default)
     # DAT535_OUTPUT_DIR is an environment variable set by the GitHub Actions workflow (.yml files)
     output_dir = os.path.normpath(
@@ -82,8 +99,7 @@ def main():
         )
     )
     
-    print(f"\n", flush=True)
-    print(f"DAT535_OUTPUT_DIR: {os.environ.get('DAT535_OUTPUT_DIR')}", flush=True)
+    print(f"\nDAT535_OUTPUT_DIR: {os.environ.get('DAT535_OUTPUT_DIR')}", flush=True)
     print(f"Pipeline output directory: {output_dir}", flush=True)
     print(f"\n", flush=True)
     
@@ -100,49 +116,94 @@ def main():
 
     print("=" * 60)
     print("NYC 311 + PLUTO PIPELINE")
-    print("SILVER -> GOLD")
+    print("BRONZE -> SILVER -> GOLD")
     print("=" * 60)
 
+    # --------------------------------------------------
+    # 1. Bronze
+    # --------------------------------------------------
+
+    if args.full or args.incremental:
+
+        bronze_path = os.path.join(SCRIPT_DIR, "bronze.py")
+
+        if not os.path.isfile(bronze_path):
+            print("ERROR: bronze.py does not exist.")
+            results["Bronze"] = "failed"
+
+        else:
+            try:
+                import bronze
+                if args.full:
+                    bronze_args = ["--full"]
+                elif args.incremental:
+                    bronze_args = ["--incremental"]
+                results["Bronze"], timings["Bronze"] = run_stage("Bronze", bronze, bronze_args)
+
+            except Exception as error:
+                print(f"\nERROR: Could not import bronze.py: {error}")
+                results["Bronze"] = "failed"
+
+        # Do not continue if Bronze failed
+        if results["Bronze"] == "failed":
+            results["Silver"] = "skipped"
+            results["Gold"] = "skipped"
+
+    else:
+        # Use already downloaded Bronze data
+        results["Bronze"] = "pre-staged"
+
+
+    # --------------------------------------------------
+    # 2. Silver
+    # --------------------------------------------------
+
     silver_path = os.path.join(SCRIPT_DIR, "silver.py")
-    gold_path = os.path.join(SCRIPT_DIR, "gold.py")
 
     # Check that both scripts exist in the same directory
 
-    silver_exists = os.path.isfile(silver_path)
-    gold_exists = os.path.isfile(gold_path)
-
-    if not silver_exists:
-        print("ERROR: silver.py does not exist.")
-    if not gold_exists:
-        print("ERROR: gold.py does not exist.")
-
-
-    # ----------------------------------------------
-    # 1. Silver
-    # ----------------------------------------------
-
-    if silver_exists:
+    if results["Bronze"] == "failed":
+        print("\nSilver skipped because Bronze failed.")
+        results["Silver"] = "skipped"
+    elif not os.path.isfile(silver_path):
+        print("\nERROR: silver.py does not exist.")
+        results["Silver"] = "failed"
+    else:
 
         try:
             import silver
-
-            results["Silver"], timings["Silver"] = run_stage("Silver", silver, ["--output", silver_output_dir, "--quarantine-output", quarantine_output_dir])
+            silver_args = [
+                "--output",
+                silver_output_dir,
+                "--quarantine-output",
+                quarantine_output_dir
+            ]
+            if args.incremental:
+                silver_args.insert(0, "--incremental")
+            
+            results["Silver"], timings["Silver"] = run_stage("Silver", silver, silver_args)
 
         except Exception as error:
             print(f"\nERROR: Could not import silver.py: {error}")
             results["Silver"] = "failed"
 
+
+
+    # ----------------------------------------------
+    # 3. Gold
+    # ----------------------------------------------
+    gold_path = os.path.join(SCRIPT_DIR, "gold.py")
+    
+    if results["Silver"] == "failed":
+        print("\nGold skipped because Silver failed.")
+        results["Gold"] = "skipped"
+    if results["Silver"] == "skipped":
+        print("\nGold skipped because Silver skipped.")
+        results["Gold"] = "skipped"
+    elif not os.path.isfile(gold_path):
+        print("\nERROR: gold.py does not exist.")
+        results["Gold"] = "failed"
     else:
-        print("\nERROR: silver.py does not exist.")
-        results["Silver"] = "failed"
-
-
-    # ----------------------------------------------
-    # 2. Gold
-    # ----------------------------------------------
-
-    if gold_exists:
-
         try:
             import gold
 
@@ -151,9 +212,6 @@ def main():
         except Exception as error:
             print(f"\nERROR: Could not import gold.py: {error}")
             results["Gold"] = "failed"
-
-    else:
-        results["Gold"] = "failed"
 
 
     # ----------------------------------------------
@@ -164,9 +222,13 @@ def main():
     print("PIPELINE SUMMARY")
     print("=" * 60)
 
-    print(f"{'Bronze':<10} {'PRE-STAGED':<10} not timed")
     for stage, status in results.items():
-        elapsed = f"{timings[stage]:.2f} seconds" if stage in timings else "not run"
+
+        elapsed = (
+            f"{timings[stage]:.2f} seconds"
+            if stage in timings
+            else "not timed"
+        )
         print(f"{stage:<10} {status.upper():<10} {elapsed}")
 
     print("=" * 60)

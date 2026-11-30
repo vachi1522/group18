@@ -39,7 +39,7 @@ jobs:
           mkdir -p "$DAT535_OUTPUT_DIR"
           
           echo "=== Running Dev Pipeline ==="
-          python $GITHUB_WORKSPACE/nyc311-pluto/src/pipeline.py
+          python $GITHUB_WORKSPACE/nyc311-pluto/src/pipeline.py --incremental
 
       - name: Upload Dev artifacts
         uses: actions/upload-artifact@v7
