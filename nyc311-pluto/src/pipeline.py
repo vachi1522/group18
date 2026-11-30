@@ -197,7 +197,7 @@ def main(argv=None):
     if results["Silver"] == "failed":
         print("\nGold skipped because Silver failed.")
         results["Gold"] = "skipped"
-    if results["Silver"] == "skipped":
+    elif results["Silver"] == "skipped":
         print("\nGold skipped because Silver skipped.")
         results["Gold"] = "skipped"
     elif not os.path.isfile(gold_path):
