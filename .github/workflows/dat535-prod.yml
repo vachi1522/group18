@@ -9,7 +9,7 @@ jobs:
   deploy-prod:
     name: Deploy to Production
     runs-on: self-hosted
-    environment: main #prod here ???? idk TODO
+    environment: main
     env:
       DAT535_ENV: prod
       SPARK_HOME: /opt/spark
@@ -27,6 +27,7 @@ jobs:
       - name: Run Production Pipeline
         env:
           DAT535_OUTPUT_DIR: ${{ steps.output-dir.outputs.dir }}  # Set the output directory for the pipeline
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: |
           source ~/spark-env/bin/activate
           mkdir -p "$DAT535_OUTPUT_DIR"

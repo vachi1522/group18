@@ -24,6 +24,7 @@ jobs:
       env:
         SPARK_HOME: /opt/spark
         JAVA_HOME: /usr/lib/jvm/java-8-openjdk-amd64
+        SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
       run: |
         # Activate the environment
         source ~/spark-env/bin/activate
