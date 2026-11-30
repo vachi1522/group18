@@ -87,6 +87,8 @@ def main():
     print(f"Pipeline output directory: {output_dir}", flush=True)
     print(f"\n", flush=True)
     
+    print("[DEV ENVIRONMENT]" if output_dir=="/home/ubuntu/spark-project-data/dev" else ("[PROD ENVIRONMENT]" if output_dir=="/home/ubuntu/spark-project-data/prod" else "[UNKNOWN ENVIRONMENT]"), flush=True)
+    
     # Paths shared to pipeline stages
     silver_output_dir = os.path.join(output_dir, "silver")
     gold_input_path = os.path.join(silver_output_dir, "nyc311_enriched")

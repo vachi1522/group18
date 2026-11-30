@@ -118,12 +118,13 @@ def main(argv=None):
     """Run the Silver stage with command-line arguments for input/output paths."""
 
     parser = argparse.ArgumentParser(description="NYC 311 + PLUTO Silver")
-    parser.add_argument("--nyc", help="Path to the NYC311 data", default=NYC311_CSV)
-    parser.add_argument("--pluto", help="Path to the PLUTO data", default=PLUTO_CSV)
+    parser.add_argument("--nyc", help="Path to the NYC311 data", default=None)
+    parser.add_argument("--pluto", help="Path to the PLUTO data", default=None)
     parser.add_argument("--output", help="Path to the output directory", default=DEFAULT_SILVER_OUTPUT_DIR)
     parser.add_argument("--quarantine-output", help="Path to the quarantine output directory", default=DEFAULT_QUARANTINE_OUTPUT_DIR)
     args = parser.parse_args(argv)
 
+    spark = None
     try:
         spark = create_spark_session()
         result = run_silver(spark, args.nyc, args.pluto, args.output.rstrip("/"), args.quarantine_output.rstrip("/"))

@@ -7,6 +7,10 @@ on:
     branches: [dev]
   workflow_dispatch:
 
+concurrency:
+  group: dat535-dev
+  cancel-in-progress: false
+
 jobs:
   run-dev:
     name: Run Dev Pipeline
@@ -29,6 +33,7 @@ jobs:
       - name: Run Dev Pipeline
         env:
           DAT535_OUTPUT_DIR: ${{ steps.output-dir.outputs.dir }}
+          SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
         run: |
           source ~/spark-env/bin/activate
           mkdir -p "$DAT535_OUTPUT_DIR"
